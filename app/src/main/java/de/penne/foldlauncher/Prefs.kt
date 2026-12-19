@@ -3,30 +3,95 @@ package de.penne.foldlauncher
 import android.content.Context
 import androidx.core.content.edit
 
-/** Favorites (ordered), hidden apps and custom names, kept in SharedPreferences. */
+/** Everything the user configures, kept in SharedPreferences. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
     var favorites: List<String>
-        get() = sp.getString(FAV, "")!!.split(SEP).filter { it.isNotEmpty() }
-        set(v) = sp.edit { putString(FAV, v.joinToString(SEP)) }
+        get() = list(FAV)
+        set(v) = putList(FAV, v)
+
+    var dock: List<String>
+        get() = list(DOCK)
+        set(v) = putList(DOCK, v)
 
     var hidden: Set<String>
         get() = sp.getStringSet(HIDDEN, emptySet())!!.toSet()
         set(v) = sp.edit { putStringSet(HIDDEN, v) }
 
-    fun renames(): Map<String, String> =
-        sp.all.filterKeys { it.startsWith(NAME) }.mapKeys { it.key.removePrefix(NAME) }.mapValues { it.value as String }
+    var dockWhenFolded: Boolean
+        get() = sp.getBoolean(DOCK_FOLDED, false)
+        set(v) = sp.edit { putBoolean(DOCK_FOLDED, v) }
 
-    fun rename(key: String, name: String?) = sp.edit {
-        if (name.isNullOrBlank()) remove(NAME + key) else putString(NAME + key, name.trim())
+    /** Page shown on the right in the unfolded layout: 0 list, 1 categories, 2 widgets. */
+    var widePage: Int
+        get() = sp.getInt(WIDE_PAGE, 0)
+        set(v) = sp.edit { putInt(WIDE_PAGE, v) }
+
+    /** Widgets on the widget page, top to bottom. */
+    var widgets: List<WidgetSlot>
+        get() = list(WIDGETS).mapNotNull(WidgetSlot::parse)
+        set(v) = putList(WIDGETS, v.map(WidgetSlot::format))
+
+    fun renames(): Map<String, String> = prefixed(NAME)
+    fun rename(key: String, name: String?) = putPrefixed(NAME, key, name?.trim())
+
+    fun categoryOverrides(): Map<String, Category> =
+        prefixed(CAT).mapNotNull { (k, v) -> runCatching { k to Category.valueOf(v) }.getOrNull() }.toMap()
+    fun setCategory(key: String, category: Category?) = putPrefixed(CAT, key, category?.name)
+
+    private fun list(name: String) = sp.getString(name, "")!!.split(SEP).filter { it.isNotEmpty() }
+    private fun putList(name: String, v: List<String>) = sp.edit { putString(name, v.joinToString(SEP)) }
+
+    private fun prefixed(prefix: String): Map<String, String> =
+        sp.all.filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }.mapValues { it.value as String }
+
+    private fun putPrefixed(prefix: String, key: String, value: String?) = sp.edit {
+        if (value.isNullOrBlank()) remove(prefix + key) else putString(prefix + key, value)
     }
 
     companion object {
         const val MAX_FAVORITES = 7
+        const val MAX_DOCK = 6
         private const val FAV = "favorites"
+        private const val DOCK = "dock"
         private const val HIDDEN = "hidden"
+        private const val DOCK_FOLDED = "dockWhenFolded"
+        private const val WIDE_PAGE = "widePage"
+        private const val WIDGETS = "widgets"
         private const val NAME = "name:"
+        private const val CAT = "cat:"
         private const val SEP = "\n"
+    }
+}
+
+/** A placed widget: its host id and its height in dp. */
+data class WidgetSlot(val id: Int, val heightDp: Int) {
+    fun format() = "$id:$heightDp"
+
+    companion object {
+        fun parse(s: String): WidgetSlot? {
+            val (a, b) = s.split(':').takeIf { it.size == 2 } ?: return null
+            return WidgetSlot(a.toIntOrNull() ?: return null, b.toIntOrNull() ?: return null)
+        }
+    }
+}
+
+/** Small list helpers shared by favorites, dock and widgets. */
+object Lists {
+    /** Moves the element at [from] to [to], both clamped to the list. */
+    fun <T> move(list: List<T>, from: Int, to: Int): List<T> {
+        if (from !in list.indices) return list
+        val m = list.toMutableList()
+        val item = m.removeAt(from)
+        m.add(to.coerceIn(0, m.size), item)
+        return m
+    }
+
+    /** Adds [item] at the end if there is room and it is not there yet, removes it otherwise. */
+    fun <T> toggle(list: List<T>, item: T, max: Int): List<T> = when {
+        item in list -> list - item
+        list.size < max -> list + item
+        else -> list
     }
 }

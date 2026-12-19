@@ -7,16 +7,27 @@ Konzept und MVP-Umfang stehen in Notion („Fold-Launcher – Konzept und MVP“
 
 ## Stand
 
-Schritt 1 von 4: Grundgerüst und Liste. Aufgeklapptes Layout, Dock, Kategorien, Suche, Widgets und
-Info-Zeile folgen.
+MVP komplett (Schritte 1 bis 4 des Konzepts), auf dem Gerät noch nicht getestet. Danach geplant:
+Kontext-Favoriten, Benachrichtigungen in der Liste, Wischgesten, Kurzbefehle wie „f1“, Sportergebnisse.
 
 ## Aufbau
 
+Logik (ohne UI, mit Unit-Tests):
 - `Model.kt` `AppEntry` und `Index`: Buchstabe pro App (DIN 5007, # am Ende), Sortierung, Sprungziele
-- `Apps.kt` App-Liste über `LauncherApps` für alle sichtbaren Profile, Icons, Starten, App-Info
-- `Prefs.kt` Favoriten, ausgeblendete Apps, eigene Namen (SharedPreferences)
-- `MainActivity.kt` HOME-Activity; erneutes Drücken von Home scrollt nach oben
-- `LauncherScreen.kt` Uhr, Favoriten, Liste, Buchstabenleiste, Menü beim langen Druck
+- `Categories.kt` `Category` und `Categorizer`: eigene Wahl › Paketliste › Angabe der App › Namensregeln
+- `Search.kt` Trefferbewertung für die Suche
+- `Calendar.kt` nächster Termin (CalendarContract) und seine Kurzform für die Info-Zeile
+- `Prefs.kt` Favoriten, Dock, Ausgeblendete, Namen, Kategorien, Widgets; `Lists` zum Umsortieren
+
+Android und UI:
+- `Apps.kt` App-Liste über `LauncherApps` für alle Profile, Icons, App-Kurzbefehle, Starten
+- `Widgets.kt` `AppWidgetHost` für die Widget-Seite
+- `State.kt` `LauncherState`: UI-Zustand, jede Änderung geht sofort in `Prefs`
+- `MainActivity.kt` HOME-Activity, Widget-Host, Rückmeldung der Widget-Konfiguration
+- `LauncherScreen.kt` Aufteilung zugeklappt (unter 700 dp) und aufgeklappt, Seiten, Suche, Dialoge
+- `ListPage.kt` Liste mit Buchstabenleiste; `CategoriesPage.kt`; `WidgetsPage.kt`; `Dock.kt` vertikales Dock
+- `SearchUi.kt` Suchfeld, Ergebnisse, Einstellungsseiten; `Sheets.kt` App-Menü, Kategorie, Einstellungen
+- `Common.kt` Farben, Icon, Uhr mit Info-Zeile, Favoriten-Zeile
 
 ## Bauen
 

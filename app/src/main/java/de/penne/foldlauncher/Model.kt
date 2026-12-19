@@ -11,6 +11,9 @@ data class AppEntry(
     val label: String,
     val component: ComponentName,
     val user: UserHandle?,
+    /** ApplicationInfo.category as set by the developer, -1 if none. */
+    val systemCategory: Int = -1,
+    val isSystem: Boolean = false,
 )
 
 /** Letter index of the list: A..Z, then # for digits and everything else (as in the phone book). */

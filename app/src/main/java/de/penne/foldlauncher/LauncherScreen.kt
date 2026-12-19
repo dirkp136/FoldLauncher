@@ -22,10 +22,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
-private val pages = listOf("Apps", "Kategorien", "Widgets")
 
 /**
- * Folded (under 700 dp): one column with clock, favorites and list; pages for categories and widgets.
+ * Folded (under 700 dp): one column with clock, favorites and list, or the widgets; order set in the settings.
  * Unfolded: clock, info line and favorites on the left, the pages in the middle, the vertical dock on the right.
  */
 @Composable
@@ -43,7 +42,8 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
     val dockApps = state.dock.mapNotNull { byKey[it] }
 
     val wide = LocalConfiguration.current.screenWidthDp >= 700
-    val pager = rememberPagerState(initialPage = if (wide) state.widePage else 0) { pages.size }
+    val pages = state.pageOrder
+    val pager = rememberPagerState(initialPage = 0) { pages.size }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -52,20 +52,19 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
     var query by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<AppEntry?>(null) }
     var renaming by remember { mutableStateOf<AppEntry?>(null) }
-    var categoryFor by remember { mutableStateOf<AppEntry?>(null) }
     var settings by remember { mutableStateOf(false) }
     var swipeFor by remember { mutableStateOf<AppEntry?>(null) }
     val hits = remember(query, visible) { searchHits(state, visible, query) }
 
     fun resetSearch() { query = ""; focusManager.clearFocus() }
 
-    LaunchedEffect(pager.currentPage, wide) { if (wide) state.changeWidePage(pager.currentPage) }
+    LaunchedEffect(pages) { pager.scrollToPage(0) }
     LaunchedEffect(homePressed) {
         homePressed.collect {
             menuFor = null; settings = false
             if (query.isNotEmpty()) resetSearch()
             else {
-                if (!wide && pager.currentPage != 0) pager.animateScrollToPage(0)
+                if (pager.currentPage != 0) pager.animateScrollToPage(0)
                 listState.animateScrollToItem(0)
             }
         }
@@ -85,14 +84,13 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (query.isEmpty()) PageTabs(pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
+                if (query.isEmpty()) PageTabs(pages, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
                 Box(Modifier.weight(1f)) {
                     if (query.isNotEmpty()) SearchResults(state, hits, { menuFor = it }, onOpened = ::resetSearch)
                     else HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
-                        when (page) {
-                            0 -> ListPage(state, visible, favApps, privateApps, notices, header = !wide, listState, { menuFor = it }, { settings = true })
-                            1 -> CategoriesPage(state, visible, wide) { menuFor = it }
-                            else -> WidgetsPage(state, configure)
+                        when (pages[page]) {
+                            Page.APPS -> ListPage(state, visible, favApps, privateApps, notices, header = !wide, listState, { menuFor = it }, { settings = true })
+                            Page.WIDGETS -> WidgetsPage(state, configure, header = if (wide) null else ({ ClockAndInfo(now) { settings = true } }))
                         }
                     }
                 }
@@ -105,20 +103,20 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
     }
 
     menuFor?.let { app ->
-        AppMenu(state, app, slot, onDismiss = { menuFor = null }, onRename = { renaming = app }, onCategory = { categoryFor = app }, onSwipe = { swipeFor = app })
+        AppMenu(state, app, slot, onDismiss = { menuFor = null }, onRename = { renaming = app }, onSwipe = { swipeFor = app })
     }
     renaming?.let { app ->
         RenameDialog(state.label(app), app.label, onDismiss = { renaming = null }) { state.rename(app, it); renaming = null }
     }
-    categoryFor?.let { app -> CategoryPicker(state, app) { categoryFor = null } }
     swipeFor?.let { app -> SwipePicker(state, app) { swipeFor = null } }
     if (settings) SettingsSheet(state, all) { settings = false }
 }
 
 @Composable
-private fun PageTabs(current: Int, onSelect: (Int) -> Unit) {
+private fun PageTabs(pages: List<Page>, current: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        pages.forEachIndexed { i, title ->
+        pages.forEachIndexed { i, page ->
+            val title = page.title
             Text(
                 title, fontSize = 15.sp,
                 color = if (i == current) Fg else Dim,

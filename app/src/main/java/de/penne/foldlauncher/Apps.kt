@@ -50,7 +50,6 @@ class Apps(private val context: Context) {
                     label = it.label.toString(),
                     component = it.componentName,
                     user = user,
-                    systemCategory = ai.category,
                     isSystem = ai.flags and ApplicationInfo.FLAG_SYSTEM != 0,
                     isPrivate = private,
                 )

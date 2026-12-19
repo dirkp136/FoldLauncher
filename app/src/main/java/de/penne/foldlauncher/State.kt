@@ -10,9 +10,8 @@ class LauncherState(val apps: Apps, val widgets: Widgets, private val prefs: Pre
     var dock by mutableStateOf(prefs.dock); private set
     var hidden by mutableStateOf(prefs.hidden); private set
     var renames by mutableStateOf(prefs.renames()); private set
-    var overrides by mutableStateOf(prefs.categoryOverrides()); private set
     var dockWhenFolded by mutableStateOf(prefs.dockWhenFolded); private set
-    var widePage by mutableStateOf(prefs.widePage); private set
+    var pageOrder by mutableStateOf(prefs.pageOrder); private set
     var widgetSlots by mutableStateOf(prefs.widgets); private set
     var contextFavorites by mutableStateOf(prefs.contextFavorites); private set
     var favoritesBySlot by mutableStateOf(prefs.favoritesBySlot); private set
@@ -45,8 +44,6 @@ class LauncherState(val apps: Apps, val widgets: Widgets, private val prefs: Pre
     fun setSwipeAction(a: AppEntry, action: SwipeAction?) { prefs.setSwipeAction(a.key, action); swipeActions = prefs.swipeActions() }
 
     fun label(a: AppEntry) = renames[a.key] ?: a.label
-    fun category(a: AppEntry) =
-        Categorizer.of(a.component.packageName, a.systemCategory, a.isSystem, overrides[a.key])
 
     fun toggleFavorite(a: AppEntry) { favorites = Lists.toggle(favorites, a.key, Prefs.MAX_FAVORITES); prefs.favorites = favorites }
     fun moveFavorite(from: Int, to: Int) { favorites = Lists.move(favorites, from, to); prefs.favorites = favorites }
@@ -60,9 +57,8 @@ class LauncherState(val apps: Apps, val widgets: Widgets, private val prefs: Pre
         renames = prefs.renames()
     }
 
-    fun setCategory(a: AppEntry, c: Category?) { prefs.setCategory(a.key, c); overrides = prefs.categoryOverrides() }
     fun changeDockWhenFolded(on: Boolean) { dockWhenFolded = on; prefs.dockWhenFolded = on }
-    fun changeWidePage(p: Int) { widePage = p; prefs.widePage = p }
+    fun changePageOrder(order: List<Page>) { pageOrder = order; prefs.pageOrder = order }
 
     fun addWidget(slot: WidgetSlot) { widgetSlots = widgetSlots + slot; prefs.widgets = widgetSlots }
     fun removeWidget(id: Int) { widgets.delete(id); widgetSlots = widgetSlots.filter { it.id != id }; prefs.widgets = widgetSlots }

@@ -33,7 +33,7 @@ import androidx.core.graphics.drawable.toBitmap
 
 /** Widget page: any installed widget, stacked vertically, height adjustable in 40 dp steps. */
 @Composable
-fun WidgetsPage(state: LauncherState, configure: (Int, (Boolean) -> Unit) -> Unit) {
+fun WidgetsPage(state: LauncherState, configure: (Int, (Boolean) -> Unit) -> Unit, header: (@Composable () -> Unit)? = null) {
     val density = LocalDensity.current.density
     var picking by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Pair<Int, AppWidgetProviderInfo>?>(null) }
@@ -67,6 +67,7 @@ fun WidgetsPage(state: LauncherState, configure: (Int, (Boolean) -> Unit) -> Uni
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (header != null) item(key = "header") { Box(Modifier.offset(x = (-16).dp)) { header() } }
         itemsIndexed(state.widgetSlots, key = { _, s -> s.id }) { _, slot ->
             Column {
                 WidgetView(state, slot)
@@ -114,39 +115,94 @@ private fun WidgetView(state: LauncherState, slot: WidgetSlot) {
     )
 }
 
+/** One app that offers widgets. */
+private data class WidgetApp(val pkg: String, val label: String, val widgets: List<AppWidgetProviderInfo>)
+
+/**
+ * Compact picker: first the apps (one line each, with the number of widgets), then the widgets of the
+ * chosen app. Apps with a single widget add it directly. The search field filters apps and widgets.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WidgetPicker(state: LauncherState, onDismiss: () -> Unit, onPick: (AppWidgetProviderInfo) -> Unit) {
     val context = LocalContext.current
     val pm = context.packageManager
-    val byApp = remember { state.widgets.providers().groupBy { it.provider.packageName } }
+    val density = context.resources.displayMetrics.density
+    val apps = remember {
+        state.widgets.providers().groupBy { it.provider.packageName }.map { (pkg, infos) ->
+            WidgetApp(pkg, runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg), infos)
+        }.sortedBy { Search.normalize(it.label) }
+    }
+    var open by remember { mutableStateOf<WidgetApp?>(null) }
+    var query by remember { mutableStateOf("") }
+    fun name(i: AppWidgetProviderInfo) = i.loadLabel(pm).toString()
+    fun size(i: AppWidgetProviderInfo) = "${(i.minWidth / density).toInt()} × ${(i.minHeight / density).toInt()} dp"
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text("Widget wählen", fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
-            byApp.forEach { (pkg, infos) ->
-                val appLabel = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-                item(key = "a:$pkg") {
-                    Text(appLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
+        Column(Modifier.fillMaxWidth().heightIn(max = 600.dp)) {
+            val app = open
+            if (app == null) {
+                OutlinedTextField(
+                    query, { query = it }, singleLine = true, placeholder = { Text("App oder Widget suchen") },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().launcherClick(onClick = { open = null }, onLongClick = {}).padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text("‹", fontSize = 24.sp, modifier = Modifier.padding(end = 12.dp))
+                    Text(app.label, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
-                items(infos, key = { "w:" + it.provider.flattenToShortString() + it.profile.hashCode() }) { info ->
-                    val icon = remember(info) { runCatching { info.loadIcon(context, 0)?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().launcherClick(onClick = { onPick(info) }, onLongClick = {})
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
-                    ) {
-                        if (icon != null) Image(icon, null, Modifier.size(32.dp)) else Spacer(Modifier.size(32.dp))
-                        Spacer(Modifier.width(16.dp))
-                        val cells = "${(info.minWidth / context.resources.displayMetrics.density).toInt()}×${(info.minHeight / context.resources.displayMetrics.density).toInt()} dp"
-                        Column {
-                            Text(info.loadLabel(pm), fontSize = 16.sp)
-                            Text(cells, fontSize = 12.sp, color = Color.Gray)
+            }
+            LazyColumn(Modifier.fillMaxWidth()) {
+                when {
+                    app != null -> items(app.widgets, key = { "w:" + it.provider.flattenToShortString() }) { info ->
+                        PickerRow(icon = { WidgetAppIcon(pm, app.pkg) }, title = name(info), sub = size(info)) { onPick(info) }
+                    }
+                    query.isNotBlank() -> {
+                        val hits = apps.flatMap { a -> a.widgets.map { a to it } }
+                            .map { (a, w) -> Triple(a, w, maxOf(Search.score(name(w), query), Search.score(a.label, query))) }
+                            .filter { it.third > 0 }.sortedByDescending { it.third }
+                        items(hits, key = { "s:" + it.second.provider.flattenToShortString() }) { (a, w, _) ->
+                            PickerRow(icon = { WidgetAppIcon(pm, a.pkg) }, title = name(w), sub = a.label + " · " + size(w)) { onPick(w) }
                         }
+                        if (hits.isEmpty()) item { Text("Nichts gefunden", color = Color.Gray, modifier = Modifier.padding(24.dp)) }
+                    }
+                    else -> items(apps, key = { "a:" + it.pkg }) { a ->
+                        val one = a.widgets.singleOrNull()
+                        PickerRow(
+                            icon = { WidgetAppIcon(pm, a.pkg) }, title = a.label,
+                            sub = if (one != null) name(one) else "${a.widgets.size} Widgets",
+                            trailing = if (one == null) "›" else "+",
+                        ) { if (one != null) onPick(one) else open = a }
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
         }
-        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun WidgetAppIcon(pm: android.content.pm.PackageManager, pkg: String) {
+    val icon = remember(pkg) { runCatching { pm.getApplicationIcon(pkg).toBitmap(72, 72).asImageBitmap() }.getOrNull() }
+    if (icon != null) Image(icon, null, Modifier.size(28.dp)) else Spacer(Modifier.size(28.dp))
+}
+
+@Composable
+private fun PickerRow(icon: @Composable () -> Unit, title: String, sub: String, trailing: String = "+", onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().launcherClick(onClick = onClick, onLongClick = {}).padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        icon()
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(sub, fontSize = 12.sp, color = Color.Gray, maxLines = 1)
+        }
+        Text(trailing, fontSize = 20.sp, color = Color.Gray)
     }
 }
 

@@ -53,3 +53,12 @@ class NoticeTest {
         assertEquals("Neue Mail", Notice("k", "", "Neue Mail", 0, null).line)
     }
 }
+
+class PageOrderTest {
+    @Test fun defaultsAndRepairs() {
+        assertEquals(listOf(Page.APPS, Page.WIDGETS), Page.order(null))
+        assertEquals(listOf(Page.WIDGETS, Page.APPS), Page.order("WIDGETS,APPS"))
+        assertEquals(listOf(Page.WIDGETS, Page.APPS), Page.order("WIDGETS,CATEGORIES"))
+        assertEquals(listOf(Page.APPS, Page.WIDGETS), Page.order("APPS,APPS"))
+    }
+}

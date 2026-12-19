@@ -20,10 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Long-press menu: app shortcuts first, then favorite, dock, rename, category, hide, info, uninstall. */
+/** Long-press menu: app shortcuts first, then favorite, dock, swipe action, rename, hide, info, uninstall. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppMenu(state: LauncherState, app: AppEntry, slot: TimeSlot, onDismiss: () -> Unit, onRename: () -> Unit, onCategory: () -> Unit, onSwipe: () -> Unit) {
+fun AppMenu(state: LauncherState, app: AppEntry, slot: TimeSlot, onDismiss: () -> Unit, onRename: () -> Unit, onSwipe: () -> Unit) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { 24.dp.roundToPx() }
     val shortcuts = remember(app.key) { state.apps.shortcutsOf(app).take(5) }
@@ -32,10 +32,7 @@ fun AppMenu(state: LauncherState, app: AppEntry, slot: TimeSlot, onDismiss: () -
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 AppIcon(state, app, 32.dp)
                 Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(state.label(app), fontSize = 20.sp, fontWeight = FontWeight.Medium)
-                    Text(state.category(app).title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text(state.label(app), fontSize = 20.sp, fontWeight = FontWeight.Medium)
             }
             shortcuts.forEach { s ->
                 val icon = remember(s.id) { state.apps.shortcutIcon(s, px)?.asImageBitmap() }
@@ -63,7 +60,6 @@ fun AppMenu(state: LauncherState, app: AppEntry, slot: TimeSlot, onDismiss: () -
             val swipe = SwipeAction.effective(state.swipeAction(app), shortcuts.firstOrNull()?.id)
             MenuItem("Wischen nach rechts: ${describe(swipe, state.apps.shortcutsOf(app))}", onDismiss, action = onSwipe)
             MenuItem("Umbenennen", onDismiss, action = onRename)
-            MenuItem("Kategorie ändern", onDismiss, action = onCategory)
             MenuItem("Ausblenden", onDismiss) { state.hide(app) }
             MenuItem("App-Info", onDismiss) { state.apps.openInfo(app) }
             MenuItem("Deinstallieren", onDismiss) {
@@ -86,23 +82,6 @@ fun RenameDialog(current: String, original: String, onDismiss: () -> Unit, onSav
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CategoryPicker(state: LauncherState, app: AppEntry, onDismiss: () -> Unit) {
-    val current = state.category(app)
-    val automatic = Categorizer.of(app.component.packageName, app.systemCategory, app.isSystem)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text("Kategorie für ${state.label(app)}", fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-        LazyColumn {
-            item { MenuItem("Automatisch (${automatic.title})", onDismiss) { state.setCategory(app, null) } }
-            items(Category.entries) { c ->
-                MenuItem((if (c == current) "✓ " else "") + c.title, onDismiss) { state.setCategory(app, c) }
-            }
-            item { Spacer(Modifier.height(24.dp)) }
-        }
-    }
-}
-
 /** Settings: dock when folded, hidden apps, default home app. Opened by long press on the clock. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +94,17 @@ fun SettingsSheet(state: LauncherState, all: List<AppEntry>, onDismiss: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text("Dock auch zugeklappt zeigen", fontSize = 16.sp, modifier = Modifier.weight(1f))
                 Switch(checked = state.dockWhenFolded, onCheckedChange = state::changeDockWhenFolded)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Widgets zuerst", fontSize = 16.sp)
+                    Text("Startseite und Ziel der Home-Taste ist die erste Seite: " + state.pageOrder.joinToString(" · ") { it.title },
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = state.pageOrder.first() == Page.WIDGETS,
+                    onCheckedChange = { on -> state.changePageOrder(if (on) listOf(Page.WIDGETS, Page.APPS) else listOf(Page.APPS, Page.WIDGETS)) },
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Column(Modifier.weight(1f)) {

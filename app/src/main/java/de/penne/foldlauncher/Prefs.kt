@@ -34,10 +34,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(DOCK_FOLDED, false)
         set(v) = sp.edit { putBoolean(DOCK_FOLDED, v) }
 
-    /** Page shown on the right in the unfolded layout: 0 list, 1 categories, 2 widgets. */
-    var widePage: Int
-        get() = sp.getInt(WIDE_PAGE, 0)
-        set(v) = sp.edit { putInt(WIDE_PAGE, v) }
+    /** Order of the pages; the first one is shown on start and when Home is pressed. */
+    var pageOrder: List<Page>
+        get() = Page.order(sp.getString(PAGE_ORDER, null))
+        set(v) = sp.edit { putString(PAGE_ORDER, v.joinToString(",") { it.name }) }
 
     /** Widgets on the widget page, top to bottom. */
     var widgets: List<WidgetSlot>
@@ -47,9 +47,6 @@ class Prefs(context: Context) {
     fun renames(): Map<String, String> = prefixed(NAME)
     fun rename(key: String, name: String?) = putPrefixed(NAME, key, name?.trim())
 
-    fun categoryOverrides(): Map<String, Category> =
-        prefixed(CAT).mapNotNull { (k, v) -> runCatching { k to Category.valueOf(v) }.getOrNull() }.toMap()
-    fun setCategory(key: String, category: Category?) = putPrefixed(CAT, key, category?.name)
 
     fun swipeActions(): Map<String, SwipeAction> = prefixed(SWIPE).mapNotNull { (k, v) -> SwipeAction.parse(v)?.let { k to it } }.toMap()
     fun setSwipeAction(key: String, action: SwipeAction?) = putPrefixed(SWIPE, key, action?.format())
@@ -71,13 +68,25 @@ class Prefs(context: Context) {
         private const val DOCK = "dock"
         private const val HIDDEN = "hidden"
         private const val DOCK_FOLDED = "dockWhenFolded"
-        private const val WIDE_PAGE = "widePage"
+        private const val PAGE_ORDER = "pageOrder"
         private const val WIDGETS = "widgets"
         private const val NAME = "name:"
-        private const val CAT = "cat:"
         private const val SWIPE = "swipe:"
         private const val CONTEXT_FAV = "contextFavorites"
         private const val SEP = "\n"
+    }
+}
+
+/** The pages of the launcher. */
+enum class Page(val title: String) {
+    APPS("Apps"), WIDGETS("Widgets");
+
+    companion object {
+        /** Stored order, unknown names dropped, missing pages appended in default order. */
+        fun order(stored: String?): List<Page> {
+            val known = stored.orEmpty().split(',').mapNotNull { n -> entries.firstOrNull { it.name == n.trim() } }.distinct()
+            return known + entries.filter { it !in known }
+        }
     }
 }
 

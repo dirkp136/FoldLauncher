@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Widget-Auswahl kompakt: erst die Apps (eine Zeile mit Anzahl), dann deren Widgets; Apps mit nur einem Widget fügen es direkt hinzu; Suchfeld über Apps und Widgets
+- Reihenfolge der Seiten einstellbar („Widgets zuerst“); die erste Seite ist Startseite und Ziel der Home-Taste
+- Zugeklappt stehen Uhr und Termin auch über den Widgets
+- Kategorien entfernt
+
 ## 0.3.0
 
 - Favoriten nach Tageszeit (in den Einstellungen einschalten): eigene Liste für morgens, tagsüber, abends und nachts; die erste Änderung übernimmt die bisherigen Favoriten

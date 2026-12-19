@@ -1,6 +1,5 @@
 package de.penne.foldlauncher
 
-import android.content.pm.ApplicationInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,21 +22,6 @@ class SearchTest {
         assertTrue(Search.score("WhatsApp", "wtsp") > 0)
         assertEquals(0, Search.score("WhatsApp", "xyz"))
         assertEquals(0, Search.score("WhatsApp", " "))
-    }
-}
-
-class CategorizerTest {
-    @Test fun overrideWinsThenTableThenSystemThenName() {
-        assertEquals(Category.GAMES, Categorizer.of("com.whatsapp", -1, false, Category.GAMES))
-        assertEquals(Category.COMMUNICATION, Categorizer.of("com.whatsapp", ApplicationInfo.CATEGORY_SOCIAL, false))
-        assertEquals(Category.NEWS, Categorizer.of("com.example.x", ApplicationInfo.CATEGORY_NEWS, false))
-        assertEquals(Category.FINANCE, Categorizer.of("de.example.mybank", -1, false))
-        assertEquals(Category.TOOLS, Categorizer.of("com.example.unknown", -1, true))
-        assertEquals(Category.OTHER, Categorizer.of("com.example.unknown", -1, false))
-    }
-
-    @Test fun ownAppsAreOrganisation() {
-        assertEquals(Category.PRODUCTIVITY, Categorizer.of("de.penne.kladde", -1, false))
     }
 }
 

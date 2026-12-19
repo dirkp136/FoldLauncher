@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 /** All launchable apps of all visible profiles, kept current via LauncherApps.Callback. */
 class Apps(private val context: Context) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    val privateSpace = PrivateSpace(context)
     private val _all = MutableStateFlow<List<AppEntry>>(emptyList())
     val all: StateFlow<List<AppEntry>> = _all
     private val icons = HashMap<String, Bitmap>()
@@ -41,6 +42,7 @@ class Apps(private val context: Context) {
         shortcutCache = null
         val own = context.packageName
         _all.value = launcherApps.profiles.flatMap { user ->
+            val private = privateSpace.isPrivate(user)
             launcherApps.getActivityList(null, user).map {
                 val ai = it.applicationInfo
                 AppEntry(
@@ -50,6 +52,7 @@ class Apps(private val context: Context) {
                     user = user,
                     systemCategory = ai.category,
                     isSystem = ai.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                    isPrivate = private,
                 )
             }
         }.filter { it.component.packageName != own }

@@ -31,7 +31,7 @@ private val IconSize = 44.dp
  * Tap opens, long press and drag reorders, long press without moving opens the app menu.
  */
 @Composable
-fun VerticalDock(state: LauncherState, apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit) {
+fun VerticalDock(state: LauncherState, apps: List<AppEntry>, notices: Map<String, List<Notice>>, onLongPress: (AppEntry) -> Unit) {
     val view = LocalView.current
     val context = LocalContext.current
     val itemPx = with(LocalDensity.current) { ItemSize.toPx() }
@@ -81,7 +81,10 @@ fun VerticalDock(state: LauncherState, apps: List<AppEntry>, onLongPress: (AppEn
                                 onDragCancel = { dragging = -1; dragOffset = 0f },
                             )
                         },
-                ) { AppIcon(state, app, IconSize) }
+                ) {
+                    AppIcon(state, app, IconSize)
+                    if (notices[app.noticeKey].orEmpty().isNotEmpty()) NoticeDot(Modifier.align(Alignment.TopEnd).padding(2.dp))
+                }
             }
         }
     }

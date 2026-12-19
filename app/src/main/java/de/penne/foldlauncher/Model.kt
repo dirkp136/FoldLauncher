@@ -14,7 +14,12 @@ data class AppEntry(
     /** ApplicationInfo.category as set by the developer, -1 if none. */
     val systemCategory: Int = -1,
     val isSystem: Boolean = false,
-)
+    /** App of Android's private space; listed in its own section, not in the letter index. */
+    val isPrivate: Boolean = false,
+) {
+    /** Key for notifications, which only know package and user. */
+    val noticeKey get() = NotificationStore.appKey(component.packageName, user?.hashCode() ?: 0)
+}
 
 /** Letter index of the list: A..Z, then # for digits and everything else (as in the phone book). */
 object Index {

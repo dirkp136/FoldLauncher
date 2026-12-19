@@ -14,6 +14,35 @@ class LauncherState(val apps: Apps, val widgets: Widgets, private val prefs: Pre
     var dockWhenFolded by mutableStateOf(prefs.dockWhenFolded); private set
     var widePage by mutableStateOf(prefs.widePage); private set
     var widgetSlots by mutableStateOf(prefs.widgets); private set
+    var contextFavorites by mutableStateOf(prefs.contextFavorites); private set
+    var favoritesBySlot by mutableStateOf(prefs.favoritesBySlot); private set
+    var swipeActions by mutableStateOf(prefs.swipeActions()); private set
+
+    /** Private space: its user (if there is one) and whether it is locked; refreshed on profile broadcasts. */
+    var privateUser by mutableStateOf<android.os.UserHandle?>(null); private set
+    var privateLocked by mutableStateOf(true); private set
+
+    fun refreshPrivate() {
+        privateUser = apps.privateSpace.profile()
+        privateLocked = privateUser?.let(apps.privateSpace::isLocked) ?: true
+    }
+
+    fun lockPrivate(locked: Boolean) { privateUser?.let { apps.privateSpace.setLocked(it, locked) } }
+
+    fun shownFavorites(slot: TimeSlot) = ContextFavorites.shown(favorites, favoritesBySlot, slot, contextFavorites)
+    fun isFavorite(a: AppEntry, slot: TimeSlot) = a.key in shownFavorites(slot)
+
+    fun toggleFavorite(a: AppEntry, slot: TimeSlot) {
+        if (contextFavorites) {
+            favoritesBySlot = ContextFavorites.toggle(favorites, favoritesBySlot, slot, a.key, Prefs.MAX_FAVORITES)
+            prefs.favoritesBySlot = favoritesBySlot
+        } else toggleFavorite(a)
+    }
+
+    fun changeContextFavorites(on: Boolean) { contextFavorites = on; prefs.contextFavorites = on }
+
+    fun swipeAction(a: AppEntry) = swipeActions[a.key]
+    fun setSwipeAction(a: AppEntry, action: SwipeAction?) { prefs.setSwipeAction(a.key, action); swipeActions = prefs.swipeActions() }
 
     fun label(a: AppEntry) = renames[a.key] ?: a.label
     fun category(a: AppEntry) =

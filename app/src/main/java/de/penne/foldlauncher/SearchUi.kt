@@ -89,7 +89,7 @@ fun SearchResults(state: LauncherState, hits: List<Hit>, onLongPress: (AppEntry)
         if (hits.isEmpty()) item { Text("Nichts gefunden", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(24.dp)) }
         items(hits) { hit ->
             when (hit) {
-                is Hit.App -> AppRow(state, hit.app, null, onLongPress)
+                is Hit.App -> AppRow(state, hit.app, null, emptyList(), onLongPress)
                 else -> {
                     val (title, sub) = when (hit) {
                         is Hit.Shortcut -> (hit.info.shortLabel ?: hit.info.longLabel ?: "").toString() to

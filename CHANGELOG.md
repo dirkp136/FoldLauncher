@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Favoriten nach Tageszeit (in den Einstellungen einschalten): eigene Liste für morgens, tagsüber, abends und nachts; die erste Änderung übernimmt die bisherigen Favoriten
+- Benachrichtigungen in der Liste: Punkt mit Anzahl bei App, Favorit und Dock, neueste Nachricht unter dem App-Namen, Antippen öffnet sie (Freigabe in den Einstellungen)
+- Wischen nach rechts auf eine App: erster Kurzbefehl der App, ein anderer Kurzbefehl oder im geteilten Bildschirm öffnen, pro App im Menü wählbar
+- Privater Bereich von Android 15+ als eigener Abschnitt am Ende der Liste, mit Entsperren und Sperren
+
 ## 0.2.0
 
 - Aufgeklappt drei Bereiche: links Uhr, nächster Termin und Favoriten, in der Mitte Apps, Kategorien oder Widgets, rechts das vertikale Dock

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +30,7 @@ private sealed interface Row {
     data class Favorite(val app: AppEntry) : Row { override val key = "fav:" + app.key }
     data object Gap : Row { override val key = "gap" }
     data class App(val app: AppEntry, val showLetter: Boolean) : Row { override val key = "app:" + app.key }
+    data object PrivateHeader : Row { override val key = "private" }
 }
 
 /**
@@ -40,13 +42,15 @@ fun ListPage(
     state: LauncherState,
     visible: List<AppEntry>,
     favorites: List<AppEntry>,
+    privateApps: List<AppEntry>,
+    notices: Map<String, List<Notice>>,
     header: Boolean,
     listState: LazyListState,
     onLongPress: (AppEntry) -> Unit,
     onSettings: () -> Unit,
 ) {
     val now = rememberNow()
-    val rows = remember(visible, favorites, header, state.renames) {
+    val rows = remember(visible, favorites, header, state.renames, privateApps, state.privateUser, state.privateLocked) {
         buildList {
             if (header) {
                 add(Row.Header)
@@ -57,6 +61,10 @@ fun ListPage(
             visible.forEach { a ->
                 val l = Index.letterOf(state.label(a))
                 add(Row.App(a, l != last)); last = l
+            }
+            if (state.privateUser != null) {
+                add(Row.PrivateHeader)
+                if (!state.privateLocked) privateApps.forEach { add(Row.App(it, false)) }
             }
         }
     }
@@ -69,8 +77,9 @@ fun ListPage(
                 when (row) {
                     Row.Header -> ClockAndInfo(now, onSettings)
                     Row.Gap -> Spacer(Modifier.height(24.dp))
-                    is Row.Favorite -> FavoriteRow(state, row.app, onLongPress)
-                    is Row.App -> AppRow(state, row.app, row.showLetter, onLongPress)
+                    is Row.Favorite -> FavoriteRow(state, row.app, notices[row.app.noticeKey].orEmpty(), onLongPress)
+                    is Row.App -> AppRow(state, row.app, row.showLetter, notices[row.app.noticeKey].orEmpty(), onLongPress)
+                    Row.PrivateHeader -> PrivateHeader(state)
                 }
             }
         }
@@ -78,12 +87,15 @@ fun ListPage(
     }
 }
 
+/** One app: letter, icon, name, notification dot and the newest notification below. Swipe right runs the swipe action. */
 @Composable
-fun AppRow(state: LauncherState, app: AppEntry, showLetter: Boolean?, onLongPress: (AppEntry) -> Unit) {
+fun AppRow(state: LauncherState, app: AppEntry, showLetter: Boolean?, notices: List<Notice>, onLongPress: (AppEntry) -> Unit) {
+    val context = LocalContext.current
     val label = state.label(app)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
+            .swipeRight { runSwipe(state, app, context) }
             .launcherClick(onClick = { state.apps.launch(app) }, onLongClick = { onLongPress(app) })
             .padding(start = if (showLetter == null) 24.dp else 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     ) {
@@ -92,7 +104,32 @@ fun AppRow(state: LauncherState, app: AppEntry, showLetter: Boolean?, onLongPres
         }
         AppIcon(state, app, 36.dp)
         Spacer(Modifier.width(16.dp))
-        Text(label, color = Fg, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, color = Fg, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (notices.isNotEmpty()) NoticeDot(Modifier.padding(start = 8.dp), notices.size)
+            }
+            notices.firstOrNull()?.let { n ->
+                Text(
+                    n.line, color = Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.launcherClick(onClick = { openNotice(context, n) { state.apps.launch(app) } }, onLongClick = { onLongPress(app) }),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivateHeader(state: LauncherState) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+    ) {
+        Text("Privater Bereich", color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(
+            if (state.privateLocked) "Entsperren" else "Sperren", color = Soft, fontSize = 15.sp,
+            modifier = Modifier.launcherClick(onClick = { state.lockPrivate(!state.privateLocked) }, onLongClick = {}).padding(8.dp),
+        )
     }
 }
 

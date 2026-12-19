@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
 
     /** Pending widget configuration: the system reports back through onActivityResult. */
     private var configuring: Pair<Int, (Boolean) -> Unit>? = null
+    private var privateReceiver: android.content.BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
         val prefs = Prefs(this)
         widgets.cleanUp(prefs.widgets.map { it.id }.toSet())
         val state = LauncherState(apps, widgets, prefs)
+        privateReceiver = apps.privateSpace.register { apps.reload(); state.refreshPrivate() }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 LauncherScreen(state, homePressed, ::configureWidget)
@@ -69,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         apps.stop()
+        privateReceiver?.let { runCatching { unregisterReceiver(it) } }
         super.onDestroy()
     }
 

@@ -15,6 +15,17 @@ class Prefs(context: Context) {
         get() = list(DOCK)
         set(v) = putList(DOCK, v)
 
+    /** Favorites per part of the day; a slot without an entry falls back to [favorites]. */
+    var favoritesBySlot: Map<TimeSlot, List<String>>
+        get() = TimeSlot.entries.filter { sp.contains(FAV + ":" + it.name) }.associateWith { list(FAV + ":" + it.name) }
+        set(v) = sp.edit {
+            TimeSlot.entries.forEach { s -> v[s]?.let { putString(FAV + ":" + s.name, it.joinToString(SEP)) } ?: remove(FAV + ":" + s.name) }
+        }
+
+    var contextFavorites: Boolean
+        get() = sp.getBoolean(CONTEXT_FAV, false)
+        set(v) = sp.edit { putBoolean(CONTEXT_FAV, v) }
+
     var hidden: Set<String>
         get() = sp.getStringSet(HIDDEN, emptySet())!!.toSet()
         set(v) = sp.edit { putStringSet(HIDDEN, v) }
@@ -40,6 +51,9 @@ class Prefs(context: Context) {
         prefixed(CAT).mapNotNull { (k, v) -> runCatching { k to Category.valueOf(v) }.getOrNull() }.toMap()
     fun setCategory(key: String, category: Category?) = putPrefixed(CAT, key, category?.name)
 
+    fun swipeActions(): Map<String, SwipeAction> = prefixed(SWIPE).mapNotNull { (k, v) -> SwipeAction.parse(v)?.let { k to it } }.toMap()
+    fun setSwipeAction(key: String, action: SwipeAction?) = putPrefixed(SWIPE, key, action?.format())
+
     private fun list(name: String) = sp.getString(name, "")!!.split(SEP).filter { it.isNotEmpty() }
     private fun putList(name: String, v: List<String>) = sp.edit { putString(name, v.joinToString(SEP)) }
 
@@ -61,6 +75,8 @@ class Prefs(context: Context) {
         private const val WIDGETS = "widgets"
         private const val NAME = "name:"
         private const val CAT = "cat:"
+        private const val SWIPE = "swipe:"
+        private const val CONTEXT_FAV = "contextFavorites"
         private const val SEP = "\n"
     }
 }

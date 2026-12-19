@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 /** Long-press menu: app shortcuts first, then favorite, dock, rename, category, hide, info, uninstall. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppMenu(state: LauncherState, app: AppEntry, onDismiss: () -> Unit, onRename: () -> Unit, onCategory: () -> Unit) {
+fun AppMenu(state: LauncherState, app: AppEntry, slot: TimeSlot, onDismiss: () -> Unit, onRename: () -> Unit, onCategory: () -> Unit, onSwipe: () -> Unit) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { 24.dp.roundToPx() }
     val shortcuts = remember(app.key) { state.apps.shortcutsOf(app).take(5) }
@@ -47,10 +47,11 @@ fun AppMenu(state: LauncherState, app: AppEntry, onDismiss: () -> Unit, onRename
             }
             if (shortcuts.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-            val fav = app.key in state.favorites
+            val shown = state.shownFavorites(slot)
+            val suffix = if (state.contextFavorites) " (${slot.adverb})" else ""
             when {
-                fav -> MenuItem("Aus Favoriten entfernen", onDismiss) { state.toggleFavorite(app) }
-                state.favorites.size < Prefs.MAX_FAVORITES -> MenuItem("Zu Favoriten", onDismiss) { state.toggleFavorite(app) }
+                app.key in shown -> MenuItem("Aus Favoriten entfernen$suffix", onDismiss) { state.toggleFavorite(app, slot) }
+                shown.size < Prefs.MAX_FAVORITES -> MenuItem("Zu Favoriten$suffix", onDismiss) { state.toggleFavorite(app, slot) }
                 else -> MenuItem("Favoriten voll (max. ${Prefs.MAX_FAVORITES})", onDismiss, enabled = false) {}
             }
             val docked = app.key in state.dock
@@ -59,6 +60,8 @@ fun AppMenu(state: LauncherState, app: AppEntry, onDismiss: () -> Unit, onRename
                 state.dock.size < Prefs.MAX_DOCK -> MenuItem("Ins Dock", onDismiss) { state.toggleDock(app) }
                 else -> MenuItem("Dock voll (max. ${Prefs.MAX_DOCK})", onDismiss, enabled = false) {}
             }
+            val swipe = SwipeAction.effective(state.swipeAction(app), shortcuts.firstOrNull()?.id)
+            MenuItem("Wischen nach rechts: ${describe(swipe, state.apps.shortcutsOf(app))}", onDismiss, action = onSwipe)
             MenuItem("Umbenennen", onDismiss, action = onRename)
             MenuItem("Kategorie ändern", onDismiss, action = onCategory)
             MenuItem("Ausblenden", onDismiss) { state.hide(app) }
@@ -113,6 +116,25 @@ fun SettingsSheet(state: LauncherState, all: List<AppEntry>, onDismiss: () -> Un
                 Text("Dock auch zugeklappt zeigen", fontSize = 16.sp, modifier = Modifier.weight(1f))
                 Switch(checked = state.dockWhenFolded, onCheckedChange = state::changeDockWhenFolded)
             }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Favoriten nach Tageszeit", fontSize = 16.sp)
+                    Text("Eigene Liste für morgens (5–11), tagsüber, abends (17–23) und nachts", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = state.contextFavorites, onCheckedChange = state::changeContextFavorites)
+            }
+            val noticesAllowed = remember { NotificationStore.allowed(context) }
+            MenuItem(if (noticesAllowed) "Benachrichtigungen in der Liste: an (ändern)" else "Benachrichtigungen in der Liste einschalten", onDismiss) {
+                NotificationStore.openSettings(context)
+            }
+            Text(
+                when {
+                    android.os.Build.VERSION.SDK_INT < 35 -> "Privater Bereich: braucht Android 15"
+                    state.privateUser == null -> "Privater Bereich: keiner gefunden (Samsungs Sicherer Ordner bleibt eine normale App)"
+                    else -> "Privater Bereich: unten in der App-Liste"
+                },
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
             MenuItem("Standard-Startbildschirm wählen", onDismiss) {
                 context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -131,6 +153,31 @@ fun SettingsSheet(state: LauncherState, all: List<AppEntry>, onDismiss: () -> Un
                     Text(state.label(app), fontSize = 16.sp, modifier = Modifier.fillMaxWidth())
                 }
             }
+        }
+    }
+}
+
+/** Choice of the swipe action: nothing, split screen, or one of the app's shortcuts. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipePicker(state: LauncherState, app: AppEntry, onDismiss: () -> Unit) {
+    val shortcuts = remember(app.key) { state.apps.shortcutsOf(app) }
+    val current = SwipeAction.effective(state.swipeAction(app), shortcuts.firstOrNull()?.id)
+    fun mark(a: SwipeAction) = if (a == current) "✓ " else ""
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Wischen nach rechts bei ${state.label(app)}", fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        LazyColumn {
+            item { MenuItem(mark(SwipeAction.None) + "Nichts", onDismiss) { state.setSwipeAction(app, SwipeAction.None) } }
+            item { MenuItem(mark(SwipeAction.Split) + "Im geteilten Bildschirm öffnen", onDismiss) { state.setSwipeAction(app, SwipeAction.Split) } }
+            items(shortcuts, key = { it.id }) { s ->
+                val a = SwipeAction.Shortcut(s.id)
+                MenuItem(mark(a) + (s.shortLabel ?: s.longLabel ?: s.id), onDismiss) { state.setSwipeAction(app, a) }
+            }
+            if (shortcuts.isEmpty()) item {
+                Text("Diese App bietet keine Kurzbefehle an (oder FoldLauncher ist nicht Standard-Startbildschirm).", fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }

@@ -32,9 +32,14 @@ private val pages = listOf("Apps", "Kategorien", "Widgets")
 fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (Int, (Boolean) -> Unit) -> Unit) {
     val context = LocalContext.current
     val all by state.apps.all.collectAsState()
-    val visible = remember(all, state.hidden, state.renames) { Index.sort(all.filter { it.key !in state.hidden }, state::label) }
+    val notices by NotificationStore.byApp.collectAsState()
+    val now = rememberNow()
+    val slot = TimeSlot.of(now.toLocalTime())
+    val visible = remember(all, state.hidden, state.renames) { Index.sort(all.filter { it.key !in state.hidden && !it.isPrivate }, state::label) }
+    val privateApps = remember(all, state.hidden, state.renames) { Index.sort(all.filter { it.key !in state.hidden && it.isPrivate }, state::label) }
     val byKey = remember(all) { all.associateBy { it.key } }
-    val favApps = state.favorites.mapNotNull { byKey[it] }
+    val favApps = state.shownFavorites(slot).mapNotNull { byKey[it] }
+    LaunchedEffect(all) { state.refreshPrivate() }
     val dockApps = state.dock.mapNotNull { byKey[it] }
 
     val wide = LocalConfiguration.current.screenWidthDp >= 700
@@ -49,6 +54,7 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
     var renaming by remember { mutableStateOf<AppEntry?>(null) }
     var categoryFor by remember { mutableStateOf<AppEntry?>(null) }
     var settings by remember { mutableStateOf(false) }
+    var swipeFor by remember { mutableStateOf<AppEntry?>(null) }
     val hits = remember(query, visible) { searchHits(state, visible, query) }
 
     fun resetSearch() { query = ""; focusManager.clearFocus() }
@@ -71,9 +77,10 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 24.dp, start = 24.dp)) {
-                    ClockAndInfo(rememberNow()) { settings = true }
+                    ClockAndInfo(now) { settings = true }
                     Spacer(Modifier.height(24.dp))
-                    favApps.forEach { FavoriteRow(state, it) { a -> menuFor = a } }
+                    if (state.contextFavorites) Text("Favoriten · ${slot.adverb}", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp))
+                    favApps.forEach { FavoriteRow(state, it, notices[it.noticeKey].orEmpty()) { a -> menuFor = a } }
                     if (favApps.isEmpty()) Text("Langer Druck auf eine App › Zu Favoriten", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp))
                 }
             }
@@ -83,7 +90,7 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
                     if (query.isNotEmpty()) SearchResults(state, hits, { menuFor = it }, onOpened = ::resetSearch)
                     else HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
                         when (page) {
-                            0 -> ListPage(state, visible, favApps, header = !wide, listState, { menuFor = it }, { settings = true })
+                            0 -> ListPage(state, visible, favApps, privateApps, notices, header = !wide, listState, { menuFor = it }, { settings = true })
                             1 -> CategoriesPage(state, visible, wide) { menuFor = it }
                             else -> WidgetsPage(state, configure)
                         }
@@ -93,17 +100,18 @@ fun LauncherScreen(state: LauncherState, homePressed: Flow<Unit>, configure: (In
                     hits.firstOrNull()?.let { open(context, state, it); resetSearch() }
                 }, focus)
             }
-            if (wide || state.dockWhenFolded) VerticalDock(state, dockApps) { menuFor = it }
+            if (wide || state.dockWhenFolded) VerticalDock(state, dockApps, notices) { menuFor = it }
         }
     }
 
     menuFor?.let { app ->
-        AppMenu(state, app, onDismiss = { menuFor = null }, onRename = { renaming = app }, onCategory = { categoryFor = app })
+        AppMenu(state, app, slot, onDismiss = { menuFor = null }, onRename = { renaming = app }, onCategory = { categoryFor = app }, onSwipe = { swipeFor = app })
     }
     renaming?.let { app ->
         RenameDialog(state.label(app), app.label, onDismiss = { renaming = null }) { state.rename(app, it); renaming = null }
     }
     categoryFor?.let { app -> CategoryPicker(state, app) { categoryFor = null } }
+    swipeFor?.let { app -> SwipePicker(state, app) { swipeFor = null } }
     if (settings) SettingsSheet(state, all) { settings = false }
 }
 

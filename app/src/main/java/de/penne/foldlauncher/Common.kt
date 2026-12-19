@@ -4,7 +4,11 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -81,17 +85,42 @@ private fun InfoLine(now: LocalDateTime) {
     )
 }
 
-/** Favorites as large text, Niagara style. */
+/** Favorites as large text, Niagara style, with a dot for notifications. Swipe right runs the swipe action. */
 @Composable
-fun FavoriteRow(state: LauncherState, app: AppEntry, onLongPress: (AppEntry) -> Unit) {
-    Text(
-        state.label(app),
-        color = Fg, fontSize = 28.sp, fontWeight = FontWeight.Medium,
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
+fun FavoriteRow(state: LauncherState, app: AppEntry, notices: List<Notice>, onLongPress: (AppEntry) -> Unit) {
+    val context = LocalContext.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
+            .swipeRight { runSwipe(state, app, context) }
             .launcherClick(onClick = { state.apps.launch(app) }, onLongClick = { onLongPress(app) })
             .padding(horizontal = 24.dp, vertical = 8.dp),
-    )
+    ) {
+        Text(
+            state.label(app), color = Fg, fontSize = 28.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+        )
+        if (notices.isNotEmpty()) NoticeDot(Modifier.padding(start = 10.dp), notices.size)
+    }
+}
+
+@Composable
+fun NoticeDot(modifier: Modifier = Modifier, count: Int = 0) {
+    Box(modifier.size(if (count > 1) 18.dp else 9.dp).clip(CircleShape).background(Fg), contentAlignment = Alignment.Center) {
+        if (count > 1) Text(if (count > 9) "9+" else "$count", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Opens what the notification points to; the launcher is in front, so starting an activity is allowed. */
+fun openNotice(context: android.content.Context, n: Notice, fallback: () -> Unit) {
+    val pi = n.intent ?: return fallback()
+    runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            val opts = android.app.ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            pi.send(context, 0, null, null, null, null, opts.toBundle())
+        } else pi.send()
+    }.onFailure { fallback() }
 }
 
 /** Tap and long press without the ripple, which looks out of place on the wallpaper. */

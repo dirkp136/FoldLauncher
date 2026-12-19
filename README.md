@@ -7,8 +7,8 @@ Konzept und MVP-Umfang stehen in Notion („Fold-Launcher – Konzept und MVP“
 
 ## Stand
 
-MVP komplett (Schritte 1 bis 4 des Konzepts), auf dem Gerät noch nicht getestet. Danach geplant:
-Kontext-Favoriten, Benachrichtigungen in der Liste, Wischgesten, Kurzbefehle wie „f1“, Sportergebnisse.
+MVP komplett (Schritte 1 bis 4 des Konzepts) plus Kontext-Favoriten, Benachrichtigungen in der Liste,
+Wischgesten und privater Bereich. Auf dem Gerät noch nicht getestet. Offen: Kurzbefehle wie „f1“, Sportergebnisse.
 
 ## Aufbau
 
@@ -17,11 +17,15 @@ Logik (ohne UI, mit Unit-Tests):
 - `Categories.kt` `Category` und `Categorizer`: eigene Wahl › Paketliste › Angabe der App › Namensregeln
 - `Search.kt` Trefferbewertung für die Suche
 - `Calendar.kt` nächster Termin (CalendarContract) und seine Kurzform für die Info-Zeile
+- `TimeSlots.kt` Tageszeiten und Favoriten pro Tageszeit
+- `Swipe.kt` Wischaktion pro App (Speicherformat, Standard, Ausführen) und die Geste selbst
 - `Prefs.kt` Favoriten, Dock, Ausgeblendete, Namen, Kategorien, Widgets; `Lists` zum Umsortieren
 
 Android und UI:
 - `Apps.kt` App-Liste über `LauncherApps` für alle Profile, Icons, App-Kurzbefehle, Starten
 - `Widgets.kt` `AppWidgetHost` für die Widget-Seite
+- `Notifications.kt` `NotificationService` (Notification-Listener) und `NotificationStore`
+- `PrivateSpace.kt` privater Bereich: erkennen, sperren, entsperren (Android 15+, nur als Standard-Startbildschirm)
 - `State.kt` `LauncherState`: UI-Zustand, jede Änderung geht sofort in `Prefs`
 - `MainActivity.kt` HOME-Activity, Widget-Host, Rückmeldung der Widget-Konfiguration
 - `LauncherScreen.kt` Aufteilung zugeklappt (unter 700 dp) und aufgeklappt, Seiten, Suche, Dialoge

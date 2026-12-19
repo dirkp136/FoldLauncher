@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three list lines plus a vertical dock bar on the right -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M36,40h24v4h-24z M36,52h20v4h-20z M36,64h24v4h-24z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M68,36h6v36h-6z" />
+</vector>

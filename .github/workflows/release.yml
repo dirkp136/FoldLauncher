@@ -1,0 +1,91 @@
+# Builds a signed release APK and publishes it as a GitHub release.
+# Runs when the version in app/build.gradle.kts changes on main (or when a tag v* is pushed).
+# The release notes are the matching "## <version>" section of CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/build.gradle.kts", "CHANGELOG.md", ".github/workflows/release.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# one release run at a time: a second merge right after the first waits and then finds the release
+# instead of failing with "already exists"
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Signing-Secrets fehlen (wie bei Tagwerk anlegen), deshalb kein Release. Die Debug-APK liegt beim Workflow Build."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "::notice::Release v$v gibt es schon, nichts zu tun."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.ver.outputs.skip != 'true'
+
+      # Restore keystore and keystore.properties from repo secrets
+      - name: Prepare signing
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Secret KEYSTORE_BASE64 fehlt"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          cat > keystore.properties <<EOT
+          storeFile=release.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOT
+
+      - name: Test
+        if: steps.ver.outputs.skip != 'true'
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build
+        if: steps.ver.outputs.skip != 'true'
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Publish
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.version }}
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$apk" "FoldLauncher-v$V.apk"
+          awk -v v="$V" '$0 == "## " v {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || echo "FoldLauncher $V" > notes.md
+          gh release create "v$V" "FoldLauncher-v$V.apk" --target "$GITHUB_SHA" --title "FoldLauncher $V" --notes-file notes.md

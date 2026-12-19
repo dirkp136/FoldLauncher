@@ -34,15 +34,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(DOCK_FOLDED, false)
         set(v) = sp.edit { putBoolean(DOCK_FOLDED, v) }
 
-    /** Order of the pages; the first one is shown on start and when Home is pressed. */
-    var pageOrder: List<Page>
-        get() = Page.order(sp.getString(PAGE_ORDER, null))
-        set(v) = sp.edit { putString(PAGE_ORDER, v.joinToString(",") { it.name }) }
-
-    /** Widgets on the widget page, top to bottom. */
-    var widgets: List<WidgetSlot>
-        get() = list(WIDGETS).mapNotNull(WidgetSlot::parse)
-        set(v) = putList(WIDGETS, v.map(WidgetSlot::format))
+    /**
+     * Everything on the home screen. First start: clock and favorites; widgets from the old widget page
+     * (up to 0.4.0) are taken over and placed automatically.
+     */
+    var canvas: List<CanvasItem>
+        get() = if (!sp.contains(CANVAS)) Grid.defaults() + list(WIDGETS).mapNotNull(WidgetSlot::parse).map { CanvasItem(it.id, null, null) }
+        else list(CANVAS).mapNotNull(CanvasItem::parse)
+        set(v) = putList(CANVAS, v.map(CanvasItem::format))
 
     fun renames(): Map<String, String> = prefixed(NAME)
     fun rename(key: String, name: String?) = putPrefixed(NAME, key, name?.trim())
@@ -68,7 +67,7 @@ class Prefs(context: Context) {
         private const val DOCK = "dock"
         private const val HIDDEN = "hidden"
         private const val DOCK_FOLDED = "dockWhenFolded"
-        private const val PAGE_ORDER = "pageOrder"
+        private const val CANVAS = "canvas"
         private const val WIDGETS = "widgets"
         private const val NAME = "name:"
         private const val SWIPE = "swipe:"
@@ -77,20 +76,7 @@ class Prefs(context: Context) {
     }
 }
 
-/** The pages of the launcher. */
-enum class Page(val title: String) {
-    APPS("Apps"), WIDGETS("Widgets");
-
-    companion object {
-        /** Stored order, unknown names dropped, missing pages appended in default order. */
-        fun order(stored: String?): List<Page> {
-            val known = stored.orEmpty().split(',').mapNotNull { n -> entries.firstOrNull { it.name == n.trim() } }.distinct()
-            return known + entries.filter { it !in known }
-        }
-    }
-}
-
-/** A placed widget: its host id and its height in dp. */
+/** Widget of the old widget page (up to 0.4.0); only read once to take it over. */
 data class WidgetSlot(val id: Int, val heightDp: Int) {
     fun format() = "$id:$heightDp"
 

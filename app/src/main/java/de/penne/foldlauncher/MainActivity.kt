@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         apps = Apps(this).also { it.start() }
         widgets = Widgets(this)
         val prefs = Prefs(this)
-        widgets.cleanUp(prefs.widgets.map { it.id }.toSet())
+        widgets.cleanUp(prefs.canvas.filter { it.isWidget }.map { it.id }.toSet())
         val state = LauncherState(apps, widgets, prefs)
         privateReceiver = apps.privateSpace.register { apps.reload(); state.refreshPrivate() }
         setContent {

@@ -11,8 +11,7 @@ class LauncherState(val apps: Apps, val widgets: Widgets, private val prefs: Pre
     var hidden by mutableStateOf(prefs.hidden); private set
     var renames by mutableStateOf(prefs.renames()); private set
     var dockWhenFolded by mutableStateOf(prefs.dockWhenFolded); private set
-    var pageOrder by mutableStateOf(prefs.pageOrder); private set
-    var widgetSlots by mutableStateOf(prefs.widgets); private set
+    var canvas by mutableStateOf(prefs.canvas); private set
     var contextFavorites by mutableStateOf(prefs.contextFavorites); private set
     var favoritesBySlot by mutableStateOf(prefs.favoritesBySlot); private set
     var swipeActions by mutableStateOf(prefs.swipeActions()); private set
@@ -58,13 +57,29 @@ class LauncherState(val apps: Apps, val widgets: Widgets, private val prefs: Pre
     }
 
     fun changeDockWhenFolded(on: Boolean) { dockWhenFolded = on; prefs.dockWhenFolded = on }
-    fun changePageOrder(order: List<Page>) { pageOrder = order; prefs.pageOrder = order }
 
-    fun addWidget(slot: WidgetSlot) { widgetSlots = widgetSlots + slot; prefs.widgets = widgetSlots }
-    fun removeWidget(id: Int) { widgets.delete(id); widgetSlots = widgetSlots.filter { it.id != id }; prefs.widgets = widgetSlots }
-    fun resizeWidget(id: Int, heightDp: Int) {
-        widgetSlots = widgetSlots.map { if (it.id == id) it.copy(heightDp = heightDp.coerceIn(80, 800)) else it }
-        prefs.widgets = widgetSlots
+    private fun saveCanvas(v: List<CanvasItem>) { canvas = v; prefs.canvas = v }
+
+    /** Adds an item without a place; [autoPlace] gives it the first free spot of its size in each layout. */
+    fun addUnplaced(id: Int) = saveCanvas(canvas.filter { it.id != id } + CanvasItem(id, null, null))
+
+    fun place(id: Int, wide: Boolean, cell: Cell) = saveCanvas(canvas.map { if (it.id == id) it.with(wide, cell) else it })
+
+    fun removeItem(id: Int) {
+        if (id >= 0) widgets.delete(id)
+        saveCanvas(canvas.filter { it.id != id })
     }
-    fun moveWidget(from: Int, to: Int) { widgetSlots = Lists.move(widgetSlots, from, to); prefs.widgets = widgetSlots }
+
+    /** Gives every item without a place in this layout the first free spot; items that no longer fit are left out of view. */
+    fun autoPlace(wide: Boolean, cols: Int, rows: Int, spanOf: (CanvasItem) -> Pair<Int, Int>) {
+        if (canvas.all { it.cell(wide) != null }) return
+        val placed = canvas.mapNotNull { it.cell(wide) }.toMutableList()
+        saveCanvas(canvas.map { item ->
+            if (item.cell(wide) != null) item
+            else {
+                val (w, h) = spanOf(item)
+                Grid.firstFree(w, h, placed, cols, rows)?.let { placed += it; item.with(wide, it) } ?: item
+            }
+        })
+    }
 }

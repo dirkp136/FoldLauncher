@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Startbildschirm ist jetzt eine freie Fläche mit Raster (zugeklappt 4, aufgeklappt 8 Spalten): Widgets, Uhr mit Termin und Favoriten frei platzieren und in der Größe ändern
+- Bearbeiten per langem Druck auf eine freie Stelle oder ein Widget: ziehen zum Verschieben, Ecke ziehen für die Größe, × entfernt; unten „+ Hinzufügen“, „Einstellungen“, „Fertig“
+- Zugeklappt und aufgeklappt haben je eine eigene Anordnung; neue Elemente bekommen in beiden automatisch den ersten freien Platz
+- Die A–Z-Liste ist eine Schublade: Wischen nach oben oder Antippen von „Apps suchen“ (dann gleich mit Tastatur); Zurück, Home oder Wischen nach unten schließt sie
+- Die Seiten Apps/Widgets und die Einstellung „Widgets zuerst“ entfallen; Widgets der bisherigen Widget-Seite werden übernommen
+
 ## 0.4.0
 
 - Widget-Auswahl kompakt: erst die Apps (eine Zeile mit Anzahl), dann deren Widgets; Apps mit nur einem Widget fügen es direkt hinzu; Suchfeld über Apps und Widgets

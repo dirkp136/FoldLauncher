@@ -4,57 +4,46 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
-import android.os.Bundle
-import android.util.SizeF
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 
-/** Widget page: any installed widget, stacked vertically, height adjustable in 40 dp steps. */
+/**
+ * Adding a widget: allocate an id, bind it (asking the user if the system wants that), run the widget's
+ * own configuration if it has one, then hand the id to [onReady]. Returns the function that starts it.
+ */
 @Composable
-fun WidgetsPage(state: LauncherState, configure: (Int, (Boolean) -> Unit) -> Unit, header: (@Composable () -> Unit)? = null) {
-    val density = LocalDensity.current.density
-    var picking by remember { mutableStateOf(false) }
+fun rememberWidgetAdder(state: LauncherState, configure: (Int, (Boolean) -> Unit) -> Unit, onReady: (Int, AppWidgetProviderInfo) -> Unit): (AppWidgetProviderInfo) -> Unit {
     var pending by remember { mutableStateOf<Pair<Int, AppWidgetProviderInfo>?>(null) }
-    var menuFor by remember { mutableStateOf<Int?>(null) }
 
-    fun place(id: Int, info: AppWidgetProviderInfo) {
-        val done = { ok: Boolean ->
-            if (ok) state.addWidget(WidgetSlot(id, Widgets.defaultHeightDp(info, density))) else state.widgets.delete(id)
-        }
+    fun finish(id: Int, info: AppWidgetProviderInfo) {
+        val done = { ok: Boolean -> if (ok) onReady(id, info) else state.widgets.delete(id) }
         if (info.configure != null) configure(id, done) else done(true)
     }
 
     val bind = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val (id, info) = pending ?: return@rememberLauncherForActivityResult
         pending = null
-        if (r.resultCode == Activity.RESULT_OK) place(id, info) else state.widgets.delete(id)
+        if (r.resultCode == Activity.RESULT_OK) finish(id, info) else state.widgets.delete(id)
     }
 
-    fun add(info: AppWidgetProviderInfo) {
+    return { info ->
         val id = state.widgets.allocate()
-        if (state.widgets.bindIfAllowed(id, info.provider, info.profile)) place(id, info)
+        if (state.widgets.bindIfAllowed(id, info.provider, info.profile)) finish(id, info)
         else {
             pending = id to info
             bind.launch(
@@ -65,54 +54,6 @@ fun WidgetsPage(state: LauncherState, configure: (Int, (Boolean) -> Unit) -> Uni
             )
         }
     }
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (header != null) item(key = "header") { Box(Modifier.offset(x = (-16).dp)) { header() } }
-        itemsIndexed(state.widgetSlots, key = { _, s -> s.id }) { _, slot ->
-            Column {
-                WidgetView(state, slot)
-                Text(
-                    "•••", color = Dim, fontSize = 14.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                        .launcherClick(onClick = { menuFor = slot.id }, onLongClick = { menuFor = slot.id })
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
-                )
-            }
-        }
-        item(key = "add") {
-            TextButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("+ Widget hinzufügen", color = Soft, fontSize = 16.sp)
-            }
-        }
-    }
-
-    if (picking) WidgetPicker(state, onDismiss = { picking = false }, onPick = { picking = false; add(it) })
-    menuFor?.let { id ->
-        val index = state.widgetSlots.indexOfFirst { it.id == id }
-        val slot = state.widgetSlots.getOrNull(index)
-        if (slot != null) WidgetMenu(
-            onDismiss = { menuFor = null },
-            onBigger = { state.resizeWidget(id, slot.heightDp + 40) },
-            onSmaller = { state.resizeWidget(id, slot.heightDp - 40) },
-            onUp = { state.moveWidget(index, index - 1) },
-            onDown = { state.moveWidget(index, index + 1) },
-            onRemove = { state.removeWidget(id) },
-        )
-    }
-}
-
-@Composable
-private fun WidgetView(state: LauncherState, slot: WidgetSlot) {
-    val density = LocalDensity.current.density
-    AndroidView(
-        factory = { ctx -> state.widgets.createView(slot.id) ?: android.widget.TextView(ctx).apply { text = "Widget nicht verfügbar" } },
-        modifier = Modifier.fillMaxWidth().height(slot.heightDp.dp).clip(RoundedCornerShape(20.dp))
-            .onSizeChanged { size ->
-                (state.widgets.createdViews[slot.id])?.updateAppWidgetSize(
-                    Bundle(), listOf(SizeF(size.width / density, size.height / density))
-                )
-            },
-    )
 }
 
 /** One app that offers widgets. */
@@ -124,7 +65,7 @@ private data class WidgetApp(val pkg: String, val label: String, val widgets: Li
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WidgetPicker(state: LauncherState, onDismiss: () -> Unit, onPick: (AppWidgetProviderInfo) -> Unit) {
+fun WidgetPicker(state: LauncherState, onDismiss: () -> Unit, onBuiltIn: (Int) -> Unit, onPick: (AppWidgetProviderInfo) -> Unit) {
     val context = LocalContext.current
     val pm = context.packageManager
     val density = context.resources.displayMetrics.density
@@ -169,13 +110,20 @@ private fun WidgetPicker(state: LauncherState, onDismiss: () -> Unit, onPick: (A
                         }
                         if (hits.isEmpty()) item { Text("Nichts gefunden", color = Color.Gray, modifier = Modifier.padding(24.dp)) }
                     }
-                    else -> items(apps, key = { "a:" + it.pkg }) { a ->
+                    else -> {
+                    val missing = listOf(CanvasItem.CLOCK to "Uhr und nächster Termin", CanvasItem.FAVORITES to "Favoriten")
+                        .filter { (id, _) -> state.canvas.none { it.id == id } }
+                    items(missing, key = { "b:" + it.first }) { (id, title) ->
+                        PickerRow(icon = { Spacer(Modifier.size(28.dp)) }, title = title, sub = "FoldLauncher") { onBuiltIn(id) }
+                    }
+                    items(apps, key = { "a:" + it.pkg }) { a ->
                         val one = a.widgets.singleOrNull()
                         PickerRow(
                             icon = { WidgetAppIcon(pm, a.pkg) }, title = a.label,
                             sub = if (one != null) name(one) else "${a.widgets.size} Widgets",
                             trailing = if (one == null) "›" else "+",
                         ) { if (one != null) onPick(one) else open = a }
+                    }
                     }
                 }
             }
@@ -206,18 +154,6 @@ private fun PickerRow(icon: @Composable () -> Unit, title: String, sub: String, 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun WidgetMenu(onDismiss: () -> Unit, onBigger: () -> Unit, onSmaller: () -> Unit, onUp: () -> Unit, onDown: () -> Unit, onRemove: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        MenuItem("Höher", onDismiss, action = onBigger)
-        MenuItem("Niedriger", onDismiss, action = onSmaller)
-        MenuItem("Nach oben", onDismiss, action = onUp)
-        MenuItem("Nach unten", onDismiss, action = onDown)
-        MenuItem("Entfernen", onDismiss, action = onRemove)
-        Spacer(Modifier.height(24.dp))
-    }
-}
 
 @Composable
 fun MenuItem(text: String, onDismiss: () -> Unit, enabled: Boolean = true, action: () -> Unit) {

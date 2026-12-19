@@ -97,17 +97,6 @@ fun SettingsSheet(state: LauncherState, all: List<AppEntry>, onDismiss: () -> Un
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Widgets zuerst", fontSize = 16.sp)
-                    Text("Startseite und Ziel der Home-Taste ist die erste Seite: " + state.pageOrder.joinToString(" · ") { it.title },
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(
-                    checked = state.pageOrder.first() == Page.WIDGETS,
-                    onCheckedChange = { on -> state.changePageOrder(if (on) listOf(Page.WIDGETS, Page.APPS) else listOf(Page.APPS, Page.WIDGETS)) },
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Column(Modifier.weight(1f)) {
                     Text("Favoriten nach Tageszeit", fontSize = 16.sp)
                     Text("Eigene Liste für morgens (5–11), tagsüber, abends (17–23) und nachts", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
